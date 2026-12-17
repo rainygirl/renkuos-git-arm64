@@ -32,7 +32,22 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 X=$GEN/cross-tools-arm64/bin/aarch64-unknown-haiku
 PKG=$GEN/objects/linux/arm64/release/tools/package/package
-export LD_LIBRARY_PATH=$GEN/objects/linux/lib
+# The Linux build of `package` keeps file attributes in the build tree's
+# attribute emulation, $GEN/attributes/<inode>/, which never forgets a
+# deleted file's: a file that gets a reused inode would carry a stranger's
+# type, signature or icon into the package. So the tool runs with a private
+# copy of its libraries whose emulation uses an empty directory of this run
+# (the path built into libroot_build.so swapped for one of the same
+# length); the shared database is neither read nor changed.
+ATTRW=$(mktemp -d /tmp/git-build-attrs.XXXXXX)
+trap 'rm -rf "$ATTRW"' EXIT
+mkdir "$ATTRW/lib" && cp "$GEN"/objects/linux/lib/*.so "$ATTRW/lib/"
+old=$(grep -ao '/[[:alnum:]/._-]*/attributes' "$ATTRW/lib/libroot_build.so" | head -1)
+new="$ATTRW/a"; while [ ${#new} -lt ${#old} ]; do new="${new}a"; done
+[ -n "$old" ] && [ ${#new} -eq ${#old} ] || { echo "cannot redirect $old" >&2; exit 1; }
+OLD_DB=$old NEW_DB=$new perl -0777 -pi -e 's/\Q$ENV{OLD_DB}\E\0/$ENV{NEW_DB}\0/' "$ATTRW/lib/libroot_build.so"
+grep -q "$new" "$ATTRW/lib/libroot_build.so" && mkdir "$new"
+export LD_LIBRARY_PATH=$ATTRW/lib
 DL=$GEN/download
 S=$SYSROOT/boot/system
 
@@ -164,4 +179,10 @@ mkdir -p "$HERE/dist"
 OUT=$HERE/dist/git-$VERSION-$REVISION-arm64.hpkg
 rm -f "$OUT"
 (cd "$R" && "$PKG" create -z zlib -9 "$OUT")
+# no file attributes: git needs none
+if [ "$("$PKG" list -a "$OUT" | grep -c '^ *<' || true)" != 0 ]; then
+	echo "$OUT has file attributes:" >&2
+	"$PKG" list -a "$OUT" | grep -B1 '^ *<' >&2
+	exit 1
+fi
 ls -la "$OUT"
