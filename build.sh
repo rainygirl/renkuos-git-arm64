@@ -143,7 +143,7 @@ version		$VERSION-$REVISION
 architecture	arm64
 summary		"Fast, scalable, distributed revision control system"
 description	"Git is a free and open source distributed version control system designed to handle everything from small to very large projects with speed and efficiency. This RenkuOS arm64 build talks HTTPS through libcurl/OpenSSL; it has no Perl, Python or Tcl/Tk parts (no git-gui, git-svn, send-email) and no PCRE, gettext or iconv support."
-packager	"rainygirl"
+packager	"RENKU <renku@localhost>"
 vendor		"RENKU"
 copyrights {
 	"2005-2026 Git Authors (see git web site for list)"
